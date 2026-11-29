@@ -16,6 +16,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.czqwq.Torcherino.Config;
+import com.czqwq.Torcherino.Torcherino;
 import com.czqwq.Torcherino.tile.TileWirelessTorcherinoBase;
 
 import gregtech.api.enums.ItemList;
@@ -39,6 +40,7 @@ public abstract class BlockLeftClickDataStick_Mixin {
     private void torcherino$onBlockClicked(World world, int x, int y, int z, EntityPlayer player, CallbackInfo ci) {
         if (world.isRemote) return;
         if (!Config.enableFlashTorcherino) return;
+        if (!Torcherino.hasGregTech) return;
 
         ItemStack held = player.getHeldItem();
         if (held == null || held.stackTagCompound == null) return;
