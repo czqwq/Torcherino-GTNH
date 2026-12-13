@@ -713,6 +713,9 @@ public abstract class TileWirelessTorcherinoBase extends TileEntity implements I
 
         // Accelerate each bound machine
         for (BoundMachineEntry entry : boundMachines) {
+            // Do not spend the rest of this torch's budget walking bound entries that cannot
+            // receive acceleration this tick. The next tick starts the normal list pass again.
+            if (tickDeadline != AccelerationHelper.NO_DEADLINE && System.nanoTime() > tickDeadline) break;
             // Dimension check
             if (entry.dim != this.worldObj.provider.dimensionId) continue;
 

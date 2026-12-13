@@ -83,35 +83,32 @@ public final class AccelerationHelper {
             return;
         }
 
+        // Capture the metadata-specific tile capability once before overlap tracking. Ordinary
+        // non-ticking blocks without tiles can never benefit from either operation.
+        final int metadata = world.getBlockMetadata(x, y, z);
+        final boolean hasTileEntity = block.hasTileEntity(metadata);
+        final boolean randomTicks = block.getTickRandomly();
+        if (!hasTileEntity && !randomTicks) return;
+
         // Overlap detection: only active when stacking acceleration is disabled.
-        // When stacking is enabled, multiple torches can accelerate the same
-        // machine cumulatively, so we skip all overlap checks.
-        // When overlap is active, "fastest wins": a faster torch can override a slower
-        // one's claim on a position, ensuring the highest-tier torch always takes effect.
+        // Keep this before random ticks so the established fastest-wins ordering for
+        // random-ticking blocks (including crops) does not change.
         final boolean useOverlap = !Config.enableStackingAcceleration && Config.enableOverlapDetection;
 
         if (useOverlap) {
             int existingSpeed = getPositionSpeed(world, x, y, z);
             if (existingSpeed >= timeRate) {
-                // Already accelerated by an equally fast or faster torch this tick
                 return;
             }
-            // Current torch is faster — it will override the slower claim below
         }
 
-        // Accelerate block random ticks
-        if (block.getTickRandomly()) {
-            for (int i = 0; i < timeRate; i++) {
-                try {
-                    block.updateTick(world, x, y, z, SHARED_RANDOM);
-                } catch (Exception ignored) {
-                    // Ignore exceptions during acceleration (e.g. BiomesOPlenty NPE)
-                }
-                if (System.nanoTime() > tickDeadline) {
-                    return;
-                }
-            }
-        }
+        // A completed final random tick must not suppress the tile's first update merely
+        // because that final call crossed the deadline. The helper checks the budget before
+        // each additional random tick and stops if the block changes or throws.
+        if (randomTicks && !tickBlock(world, block, x, y, z, timeRate, tickDeadline)) return;
+
+        // Recheck metadata after random ticking: a state change may add/remove a tile entity.
+        if (!block.hasTileEntity(world.getBlockMetadata(x, y, z))) return;
 
         // Accelerate tile entity
         TileEntity tileEntity = world.getTileEntity(x, y, z);
@@ -127,11 +124,15 @@ public final class AccelerationHelper {
                 markPositionAccelerated(world, x, y, z, timeRate);
             }
             try {
-                ((ITileEntityTickAcceleration) tileEntity).tickAcceleration(timeRate);
+                if (((ITileEntityTickAcceleration) tileEntity).tickAcceleration(timeRate)) {
+                    return;
+                }
+                // The interface contract explicitly allows a hook to decline acceleration and
+                // request the ordinary updateEntity() fallback below (used by some GT machines).
             } catch (Exception ignored) {
-                // Ignore acceleration exceptions
+                // Do not retry a partially executed compatibility hook through updateEntity().
+                return;
             }
-            return;
         }
 
         if (!tileEntity.canUpdate()) {
@@ -148,12 +149,32 @@ public final class AccelerationHelper {
             try {
                 tileEntity.updateEntity();
             } catch (Exception ignored) {
-                // Ignore acceleration exceptions
+                // Stop retrying a failing machine; preserve the remaining tick budget for others.
+                return;
             }
             if (System.nanoTime() > tickDeadline) {
                 return;
             }
         }
+    }
+
+    /**
+     * Run random ticks until the requested rate is reached, the block changes, an exception
+     * occurs, or the budget expires before another iteration. Expiry after the final tick does
+     * not invalidate that completed work or suppress tile-entity acceleration at this position.
+     */
+    private static boolean tickBlock(World world, Block block, int x, int y, int z, int timeRate,
+        long tickDeadline) {
+        for (int i = 0; i < timeRate; i++) {
+            if (i > 0 && System.nanoTime() > tickDeadline) return false;
+            try {
+                block.updateTick(world, x, y, z, SHARED_RANDOM);
+            } catch (Exception ignored) {
+                return false;
+            }
+            if (world.getBlock(x, y, z) != block) return false;
+        }
+        return true;
     }
 
     /**
