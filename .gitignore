@@ -13,6 +13,7 @@
 /crash-reports/
 /logs/
 options.txt
+/.claude/
 /saves/
 usernamecache.json
 banned-ips.json
