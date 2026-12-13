@@ -163,8 +163,7 @@ public final class AccelerationHelper {
      * occurs, or the budget expires before another iteration. Expiry after the final tick does
      * not invalidate that completed work or suppress tile-entity acceleration at this position.
      */
-    private static boolean tickBlock(World world, Block block, int x, int y, int z, int timeRate,
-        long tickDeadline) {
+    private static boolean tickBlock(World world, Block block, int x, int y, int z, int timeRate, long tickDeadline) {
         for (int i = 0; i < timeRate; i++) {
             if (i > 0 && System.nanoTime() > tickDeadline) return false;
             try {
