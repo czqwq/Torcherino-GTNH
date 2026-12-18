@@ -152,7 +152,7 @@ This mod uses advanced Mixin technology to optimize GregTech machine acceleratio
 
 ## 📝 License
 
-This project follows the open source license of the original project. See [LICENSE](LICENSE) file for details.
+This project follows the open source license of the original project. See [LICENSE](../LICENSE) file for details.
 
 ## 🔗 Links
 
